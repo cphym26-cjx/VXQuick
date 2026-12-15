@@ -17,4 +17,13 @@ precondition(brightnessStep(69, 100, -5) == 64)
 precondition(brightnessStep(98, 100, 5) == 100)
 precondition(brightnessStep(1, 100, -5) == 0)
 precondition(brightnessStep(100, 200, 5) == 110)
-print("14 checks passed")
+for (scale, w, h) in [(Scale.medium, 1456, 819), (.compact, 1712, 963)] {
+  for rate in [120, 170] {
+    let m = Mode(width: w, height: h, pixelsWide: w*2, pixelsHigh: h*2, hz: Double(rate))
+    precondition(m.matches(rate, scale))
+    precondition(!m.matches(rate))
+    precondition(!m.matches(290-rate, scale))
+    precondition(!Mode(width:w,height:h,pixelsWide:w,pixelsHigh:h,hz:Double(rate)).matches(rate,scale))
+  }
+}
+print("30 checks passed")

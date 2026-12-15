@@ -1,11 +1,11 @@
 import Carbon.HIToolbox
 import Cocoa
 
-func targetMode(_ m: CGDisplayMode, _ rate: Int) -> Bool {
+func targetMode(_ m: CGDisplayMode, _ rate: Int, _ scale: Scale) -> Bool {
   Mode(
     width: m.width, height: m.height, pixelsWide: m.pixelWidth, pixelsHigh: m.pixelHeight,
     hz: m.refreshRate
-  ).matches(rate)
+  ).matches(rate, scale)
 }
 func matches(_ id: CGDirectDisplayID) -> Bool {
   CGDisplayIsOnline(id) != 0
@@ -22,7 +22,7 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
   matches(id) && CGDisplayIsActive(id) != 0 && CGDisplayIsInMirrorSet(id) == 0
     && CGDisplayRotation(id) == 0
 }
-@MainActor final class Quick: NSObject, NSApplicationDelegate {
+@MainActor final class Quick: NSObject, NSApplicationDelegate, NSMenuDelegate {
   static let shared = Quick()
   var refs = [EventHotKeyRef]()
   let queue = DispatchQueue(label: "local.vx2780.light")
@@ -60,6 +60,7 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
     case 2: up()
     case 3: down()
     case 4: readMode()
+    case 5...7: select(Scale.allCases[Int(id)-5])
     default: break
     }
   }
@@ -81,12 +82,21 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
     let menu = NSMenu()
     menu.addItem(withTitle: "VX2780-2K-PRO", action: nil, keyEquivalent: "")
     menu.addItem(status)
-    let run = menu.addItem(
-      withTitle: "恢复 2× HiDPI · 170 Hz", action: #selector(applyNow), keyEquivalent: "")
-    run.target = self
-    let reading = menu.addItem(
-      withTitle: "阅读模式 · 2× HiDPI · 120 Hz", action: #selector(readMode), keyEquivalent: "")
-    reading.target = self
+    menu.delegate = self
+    menu.addItem(.separator())
+    menu.addItem(withTitle: "显示缩放 · HiDPI", action: nil, keyEquivalent: "")
+    for scale in Scale.allCases {
+      let entry = menu.addItem(withTitle: scale.title, action: #selector(scaleClicked(_:)), keyEquivalent: "")
+      entry.tag = scale.rawValue
+      entry.target = self
+      scales.append(entry)
+    }
+    menu.addItem(.separator())
+    menu.addItem(withTitle: "刷新率", action: nil, keyEquivalent: "")
+    let run = menu.addItem(withTitle: "170 Hz", action: #selector(applyNow), keyEquivalent: "")
+    let reading = menu.addItem(withTitle: "120 Hz · 阅读", action: #selector(readMode), keyEquivalent: "")
+    rates = [run, reading]
+    for entry in rates { entry.target = self }
     menu.addItem(.separator())
     menu.addItem(light)
     let brighter = menu.addItem(withTitle: "调亮 5%", action: #selector(up), keyEquivalent: "")
@@ -116,6 +126,7 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
     for (index, config) in [
       (kVK_ANSI_D, run, "D"), (kVK_UpArrow, brighter, "↑"), (kVK_DownArrow, dimmer, "↓"),
       (kVK_ANSI_R, reading, "R"),
+      (kVK_ANSI_1, scales[0], "1"), (kVK_ANSI_2, scales[1], "2"), (kVK_ANSI_3, scales[2], "3"),
     ].enumerated() {
       var hot: EventHotKeyRef?
       guard installed == noErr else {
@@ -134,6 +145,7 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
         config.1.title += "（快捷键不可用）"
       }
     }
+    scaleLabels = scales.map { $0.title }
     UserDefaults.standard.set(codes, forKey: "registration")
     adjust(0)
     NotificationCenter.default.addObserver(
@@ -146,7 +158,8 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    applyNow()
+    pending?.cancel()
+    _ = apply()
     return true
   }
   // Ignore mode-only notifications so manual reading mode survives.
@@ -179,15 +192,62 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
       }
     }
   }
-  @objc func applyNow() {
-    pending?.cancel()
-    _ = apply()
+  var scaleLabels = [String]()
+  var scales = [NSMenuItem]()
+  var rates = [NSMenuItem]()
+  var preferredScale: Scale {
+    Scale(rawValue: UserDefaults.standard.integer(forKey: "scale")) ?? .full
   }
-  @objc func readMode() {
-    pending?.cancel()
-    _ = apply(120)
+  var preferredRate: Int { UserDefaults.standard.integer(forKey: "rate") == 120 ? 120 : 170 }
+
+  func currentSelection() -> (scale: Scale, rate: Int)? {
+    let ids = connected()
+    guard ids.count == 1, let id = ids.first, eligible(id),
+      let m = CGDisplayCopyDisplayMode(id) else { return nil }
+    for scale in Scale.allCases {
+      for rate in [170,120] where targetMode(m, rate, scale) { return (scale, rate) }
+    }
+    return nil
   }
-  func apply(_ rate: Int = 170) -> Bool {
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    let current = currentSelection()
+    let ids = connected()
+    let modes = ids.count == 1 && eligible(ids[0])
+      ? CGDisplayCopyAllDisplayModes(ids[0], [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode]
+      : nil
+    for (entry, title) in zip(scales, scaleLabels) {
+      entry.state = current?.scale.rawValue == entry.tag ? .on : .off
+      entry.title = title
+      if let modes, let scale = Scale(rawValue: entry.tag) {
+        let available = [170,120].filter { rate in modes.contains { targetMode($0, rate, scale) } }
+        if available.isEmpty { entry.title += "（未加载）" }
+        else if available.count == 1 { entry.title += "（仅 " + String(available[0]) + " Hz）" }
+      }
+    }
+    for (entry, rate) in zip(rates, [170,120]) { entry.state = current?.rate == rate ? .on : .off }
+  }
+  @objc func scaleClicked(_ sender: NSMenuItem) {
+    if let scale = Scale(rawValue: sender.tag) { select(scale) }
+  }
+  func select(_ scale: Scale) {
+    pending?.cancel()
+    _ = apply(currentSelection()?.rate ?? preferredRate, scale)
+  }
+  @objc func applyNow() { changeRate(170) }
+  @objc func readMode() { changeRate(120) }
+  func changeRate(_ rate: Int) {
+    pending?.cancel()
+    _ = apply(rate, currentSelection()?.scale ?? preferredScale)
+  }
+  func confirm(_ scale: Scale, _ rate: Int) -> Bool {
+    UserDefaults.standard.set(scale.rawValue, forKey: "scale")
+    UserDefaults.standard.set(rate, forKey: "rate")
+    report("\(scale.title) HiDPI · \(rate) Hz")
+    return true
+  }
+  func apply(_ requested: Int? = nil, _ preset: Scale? = nil) -> Bool {
+    let scale = preset ?? preferredScale
+    let rate = requested ?? preferredRate
     let ids = connected()
     guard ids.count == 1, let id = ids.first else {
       report(ids.isEmpty ? "未连接目标外屏" : "检测到多个同型号外屏，已跳过")
@@ -197,28 +257,39 @@ func eligible(_ id: CGDirectDisplayID) -> Bool {
       report("镜像、旋转或未就绪，已跳过")
       return false
     }
-    if let current = CGDisplayCopyDisplayMode(id), targetMode(current, rate) {
-      report("已就绪 · 1280×720 HiDPI · \(rate) Hz")
-      return true
+    if let current = CGDisplayCopyDisplayMode(id), targetMode(current, rate, scale) {
+      return confirm(scale, rate)
     }
     guard
       let modes = CGDisplayCopyAllDisplayModes(
         id, [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode],
-      let m = modes.first(where: { targetMode($0, rate) })
+      let m = modes.first(where: { targetMode($0, rate, scale) })
     else {
-      report("当前连接不支持目标模式")
+      report("未找到 \(scale.rawValue)% · \(rate) Hz，请重连或重启 Mac")
       return false
     }
     guard eligible(id), CGDisplaySetDisplayMode(id, m, nil) == .success,
-      let actual = CGDisplayCopyDisplayMode(id), targetMode(actual, rate)
+      let actual = CGDisplayCopyDisplayMode(id), targetMode(actual, rate, scale)
     else {
       report("切换未确认，请重试")
       return false
     }
-    report("已恢复 · 1280×720 HiDPI · \(rate) Hz")
-    return true
+    return confirm(scale, rate)
   }
 }
 let app = NSApplication.shared
+if CommandLine.arguments.contains("--probe") {
+  let ids = connected()
+  guard ids.count == 1, let id = ids.first, eligible(id),
+    let modes = CGDisplayCopyAllDisplayModes(id,
+      [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode]
+  else { exit(1) }
+  for scale in Scale.allCases {
+    let available = [170,120].filter { rate in modes.contains { targetMode($0,rate,scale) } }
+    print(scale.title, available)
+  }
+  if let m = CGDisplayCopyDisplayMode(id) { print("Current",m.width,m.height,m.pixelWidth,m.refreshRate) }
+  exit(0)
+}
 app.delegate = Quick.shared
 app.run()
