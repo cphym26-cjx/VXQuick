@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · [Source releases](https://github.com/cphym26-cjx/VXQuick/releases/latest) · [MIT](LICENSE)
 
+Watch the demo · [English](https://github.com/cphym26-cjx/VXQuick/releases/download/v1.2.1/VXQuick-EN.mp4) / [中文](https://github.com/cphym26-cjx/VXQuick/releases/download/v1.2.1/VXQuick-CN.mp4)
+
 A small macOS menu bar utility for **Apple Silicon Macs paired with a ViewSonic VX2780-2K-PRO**. Reconnect the monitor to restore 2× HiDPI at 170 Hz. Switch to 120 Hz for reading. Disconnecting cancels pending changes and leaves the built-in panel under macOS control.
 
 | Shortcut | Action |

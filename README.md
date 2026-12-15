@@ -2,6 +2,8 @@
 
 [English](README.en.md) · [下载源码](https://github.com/cphym26-cjx/VXQuick/releases/latest) · [MIT](LICENSE)
 
+观看短片 · [中文](https://github.com/cphym26-cjx/VXQuick/releases/download/v1.2.1/VXQuick-CN.mp4) / [English](https://github.com/cphym26-cjx/VXQuick/releases/download/v1.2.1/VXQuick-EN.mp4)
+
 专为 **Apple 芯片 Mac + 优派 VX2780-2K-PRO** 编写的菜单栏工具。接入外屏时恢复 2 倍 HiDPI 和 170 Hz，读文档时可以一键换到 120 Hz。拔线后取消待执行的调整，内屏交给 macOS 管理。
 
 | 快捷键 | 操作 |
