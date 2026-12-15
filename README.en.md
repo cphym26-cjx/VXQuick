@@ -40,7 +40,21 @@ The script runs offline tests and signs the bundle locally with an ad hoc signat
 
 ## Display behavior
 
-The default is 1280 × 720 HiDPI at 170 Hz. Optional modes are 1456 × 819 and 1712 × 963. Each requires an existing 2× HiDPI mode at the requested refresh rate. The app does not install display overrides. On one tested setup, 170 Hz used YCbCr 4:2:2 and 120 Hz used RGB. VXQuick selects a mode and refresh rate. The actual signal format depends on the Mac, cable, adapter and display. Launch, wake and reconnect restore the last confirmed combination.
+The default is 1280 × 720 HiDPI at 170 Hz. Optional modes are 1456 × 819 and 1712 × 963. Each requires an existing 2× HiDPI mode at the requested refresh rate. The app does not install display overrides. Launch, wake and reconnect restore the last confirmed combination.
+
+### Known limitations
+
+**Text sharpness** — On a 2560 × 1440 panel, ~175% and ~150% fit more content on screen, but small text and thin strokes may look softer than at 200%. Press Control + Option + Command + 1 to return to 200% for sharper text.
+
+| Scale | Logical resolution | 2× HiDPI render size | Mapping to panel |
+| --- | --- | --- | --- |
+| 200% | 1280 × 720 | 2560 × 1440 | One-to-one |
+| ~175% | 1456 × 819 | 2912 × 1638 | Downsampled to 2560 × 1440 |
+| ~150% | 1712 × 963 | 3424 × 1926 | Downsampled to 2560 × 1440 |
+
+Both smaller presets still use HiDPI. Downsampling to the panel resolution can soften the edges of fine strokes.
+
+If colored text looks fuzzy, keep the scale fixed and compare 120 Hz (⌃⌥⌘R) with 170 Hz (⌃⌥⌘D). One setup used YCbCr 4:2:2 at 170 Hz and RGB at 120 Hz. The signal format depends on the hardware, cable and system. VXQuick cannot force RGB. Changing the refresh rate does not eliminate downsampling.
 
 ## Troubleshooting
 
